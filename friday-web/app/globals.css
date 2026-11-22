@@ -6,18 +6,27 @@
 
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #0d0d0d;
+  --sidebar: #f9f9f9;   /* conversation list */
+  --bubble: #f2f2f2;    /* your messages */
+  --composer: #ffffff;  /* message box */
 }
 
 .dark {
-  --background: #0a0a0a;
-  --foreground: #ededed;
+  --background: #212121;
+  --foreground: #ececec;
+  --sidebar: #171717;
+  --bubble: #303030;
+  --composer: #303030;
   color-scheme: dark;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-sidebar: var(--sidebar);
+  --color-bubble: var(--bubble);
+  --color-composer: var(--composer);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }

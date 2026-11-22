@@ -26,4 +26,7 @@ class Config(BaseModel):
     mcp: dict[str, dict] = {}
 
 # ${VAR} placeholders are filled from the environment (.env), so secrets stay out of the file
-cfg = Config.model_validate(yaml.safe_load(os.path.expandvars(CONFIG_PATH.read_text())))
+def load_cfg() -> Config:
+    return Config.model_validate(yaml.safe_load(os.path.expandvars(CONFIG_PATH.read_text())))
+
+cfg = load_cfg()

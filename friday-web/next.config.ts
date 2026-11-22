@@ -14,6 +14,11 @@ const nextConfig: NextConfig = {
   // gzip holds back the forwarded run stream (/aegra/…/runs/stream) until the run ends,
   // so replies, tool calls and thinking would only appear at the very end
   compress: false,
+  experimental: {
+    // the /aegra proxy drops a stream after 30 s without data (Next's default): a slow
+    // model or a long tool/subagent step then looked like the run stopping on its own
+    proxyTimeout: 30 * 60 * 1000,
+  },
   async rewrites() {
     return [
       { source: "/aegra/:path*", destination: `${AEGRA_INTERNAL_URL}/:path*` },

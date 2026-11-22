@@ -3,11 +3,13 @@ import {
   ActionBarPrimitive,
   AttachmentPrimitive,
   ComposerPrimitive,
+  ErrorPrimitive,
   MessagePrimitive,
   ThreadPrimitive,
   type FileMessagePartComponent,
   type ImageMessagePartComponent,
 } from "@assistant-ui/react";
+import { ArrowUp, Check, Copy, Paperclip, Pencil, RefreshCw, Square, X } from "lucide-react";
 import { VoiceButton } from "./VoiceButton";
 import { MarkdownText } from "./MarkdownText";
 import { Reasoning, ToolCall, Working } from "./Activity";
@@ -34,13 +36,17 @@ const DONE = { type: "complete" } as const;
 /* ------------------------------------------------------- message actions */
 
 const actionBtn =
-  "rounded-md px-1.5 py-0.5 text-xs text-neutral-500 hover:bg-black/5 hover:text-neutral-900 disabled:opacity-40 dark:hover:bg-white/10 dark:hover:text-neutral-100";
+  "rounded-lg p-1.5 text-neutral-500 hover:bg-black/5 hover:text-neutral-900 disabled:opacity-40 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-neutral-100";
 
 function CopyAction() {
   return (
-    <ActionBarPrimitive.Copy className={actionBtn}>
-      <MessagePrimitive.If copied>Copied</MessagePrimitive.If>
-      <MessagePrimitive.If copied={false}>Copy</MessagePrimitive.If>
+    <ActionBarPrimitive.Copy className={actionBtn} title="Copy">
+      <MessagePrimitive.If copied>
+        <Check size={16} />
+      </MessagePrimitive.If>
+      <MessagePrimitive.If copied={false}>
+        <Copy size={16} />
+      </MessagePrimitive.If>
     </ActionBarPrimitive.Copy>
   );
 }
@@ -48,12 +54,13 @@ function CopyAction() {
 /** Pending file in the composer, before Send. */
 function ComposerAttachment() {
   return (
-    <AttachmentPrimitive.Root className="flex items-center gap-1.5 rounded-lg border border-neutral-300 px-2 py-1 text-xs dark:border-neutral-700">
+    <AttachmentPrimitive.Root className="flex items-center gap-2 rounded-xl border border-neutral-200 bg-background py-1.5 pr-1.5 pl-3 text-xs dark:border-neutral-700">
+      <Paperclip size={13} className="text-neutral-400" />
       <span className="max-w-40 truncate">
         <AttachmentPrimitive.Name />
       </span>
-      <AttachmentPrimitive.Remove className="text-neutral-400 hover:text-red-500" aria-label="Remove file">
-        x
+      <AttachmentPrimitive.Remove className="rounded-full p-0.5 text-neutral-400 hover:bg-black/5 hover:text-red-500 dark:hover:bg-white/10" aria-label="Remove file">
+        <X size={14} />
       </AttachmentPrimitive.Remove>
     </AttachmentPrimitive.Root>
   );
@@ -61,8 +68,8 @@ function ComposerAttachment() {
 
 function UserMessage() {
   return (
-    <MessagePrimitive.Root className="group flex flex-col items-end px-3 py-1.5 sm:px-4">
-      <div className="flex max-w-[85%] flex-col items-start rounded-2xl rounded-br-sm bg-neutral-800 px-4 py-2 text-sm text-neutral-50 whitespace-pre-wrap sm:max-w-[75%] dark:bg-neutral-700">
+    <MessagePrimitive.Root className="group flex flex-col items-end px-4 pt-6">
+      <div className="flex max-w-[85%] flex-col items-start rounded-3xl bg-bubble px-5 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap sm:max-w-[70%]">
         {/* files sent in this session; after a reload they come back as parts */}
         <MessagePrimitive.Attachments>
           {({ attachment }) =>
@@ -78,10 +85,12 @@ function UserMessage() {
         <MessagePrimitive.Parts components={parts} />
       </div>
       {/* fixed-height slot so hover-only actions don't make the list jump */}
-      <div className="h-6">
-        <ActionBarPrimitive.Root hideWhenRunning autohide="always" className="mt-0.5 flex gap-0.5">
+      <div className="h-8">
+        <ActionBarPrimitive.Root hideWhenRunning autohide="always" className="mt-1 flex gap-0.5">
           <CopyAction />
-          <ActionBarPrimitive.Edit className={actionBtn}>Edit</ActionBarPrimitive.Edit>
+          <ActionBarPrimitive.Edit className={actionBtn} title="Edit">
+            <Pencil size={16} />
+          </ActionBarPrimitive.Edit>
         </ActionBarPrimitive.Root>
       </div>
     </MessagePrimitive.Root>
@@ -91,17 +100,14 @@ function UserMessage() {
 /** Replaces a user message while it's being edited; Send forks the thread from there. */
 function EditComposer() {
   return (
-    <ComposerPrimitive.Root className="flex flex-col items-end gap-1.5 px-3 py-1.5 sm:px-4">
-      <ComposerPrimitive.Input
-        autoFocus
-        className="w-full max-w-[85%] resize-none rounded-2xl border border-neutral-300 bg-transparent px-4 py-2 text-sm outline-none focus:border-neutral-500 sm:max-w-[75%] dark:border-neutral-700"
-      />
-      <div className="flex gap-1.5">
-        <ComposerPrimitive.Cancel className="rounded-lg border border-neutral-300 px-3 py-1 text-xs dark:border-neutral-700">
+    <ComposerPrimitive.Root className="mx-4 mt-6 flex flex-col gap-2 rounded-3xl bg-bubble p-3">
+      <ComposerPrimitive.Input autoFocus className="w-full resize-none bg-transparent px-2 py-1 text-[15px] outline-none" />
+      <div className="flex justify-end gap-2">
+        <ComposerPrimitive.Cancel className="rounded-full border border-neutral-300 bg-background px-3.5 py-1.5 text-sm dark:border-neutral-600">
           Cancel
         </ComposerPrimitive.Cancel>
-        <ComposerPrimitive.Send className="rounded-lg bg-neutral-900 px-3 py-1 text-xs text-white dark:bg-neutral-100 dark:text-neutral-900">
-          Resend
+        <ComposerPrimitive.Send className="rounded-full bg-neutral-900 px-3.5 py-1.5 text-sm text-white dark:bg-white dark:text-neutral-900">
+          Send
         </ComposerPrimitive.Send>
       </div>
     </ComposerPrimitive.Root>
@@ -110,88 +116,116 @@ function EditComposer() {
 
 function AssistantMessage() {
   return (
-    <MessagePrimitive.Root className="group flex flex-col items-start px-3 py-1.5 sm:px-4">
-      <div className="max-w-[92%] min-w-0 rounded-2xl rounded-bl-sm bg-neutral-100 px-4 py-2 text-sm text-neutral-900 sm:max-w-[80%] dark:bg-neutral-900 dark:text-neutral-100">
+    <MessagePrimitive.Root className="group flex flex-col items-start px-4 pt-6">
+      <div className="w-full min-w-0 text-[15px] leading-7">
         <MessagePrimitive.Parts components={{ ...parts, Text: MarkdownText, Empty: Working }} />
         <MessagePrimitive.Error>
-          <p className="mt-1 text-xs text-red-500">Something went wrong. Try regenerating.</p>
+          <ErrorPrimitive.Root className="mt-1 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950/40 dark:text-red-400">
+            <ErrorPrimitive.Message />
+          </ErrorPrimitive.Root>
         </MessagePrimitive.Error>
       </div>
-      <div className="h-6">
-        <ActionBarPrimitive.Root hideWhenRunning autohide="not-last" className="mt-0.5 flex gap-0.5">
+      <div className="h-8">
+        <ActionBarPrimitive.Root hideWhenRunning autohide="not-last" className="mt-1 -ml-1.5 flex gap-0.5">
           <CopyAction />
-          <ActionBarPrimitive.Reload className={actionBtn}>Regenerate</ActionBarPrimitive.Reload>
+          <ActionBarPrimitive.Reload className={actionBtn} title="Regenerate">
+            <RefreshCw size={16} />
+          </ActionBarPrimitive.Reload>
         </ActionBarPrimitive.Root>
       </div>
     </MessagePrimitive.Root>
   );
 }
 
-const stopBtn = "rounded-xl border border-neutral-300 px-4 py-2 text-sm dark:border-neutral-700";
+const roundBtn = "flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition";
+const sendBtn = `${roundBtn} bg-neutral-900 text-white hover:bg-neutral-700 disabled:bg-neutral-300 disabled:text-white dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200 dark:disabled:bg-neutral-600 dark:disabled:text-neutral-400`;
 
-export function Thread() {
-  // a run started before this page was (re)opened: it keeps going; wait for it rather than starting a second one
-  const busyThread = useBusyThread();
+/** The message box: rounded, files above the text, attach on the left, voice and send on the right. */
+function Composer({ busyThread }: { busyThread?: string }) {
   return (
-    <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
-      <ThreadPrimitive.Viewport className="flex-1 overflow-y-auto py-4">
-        <div className="mx-auto w-full max-w-3xl">
-          <ThreadPrimitive.Empty>
-            <p className="px-4 py-16 text-center text-sm text-neutral-400">Ask Friday something.</p>
-          </ThreadPrimitive.Empty>
-          <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage, EditComposer }} />
+    <ComposerPrimitive.Root className="w-full">
+      <ComposerPrimitive.AttachmentDropzone className="flex flex-col gap-2 rounded-[28px] border border-neutral-200 bg-composer p-2.5 shadow-[0_2px_12px_rgba(0,0,0,0.06)] transition data-[dragging=true]:border-sky-400 data-[dragging=true]:bg-sky-50 dark:border-transparent dark:shadow-none dark:data-[dragging=true]:bg-sky-950/40">
+        <div className="flex flex-wrap gap-1.5 px-1 empty:hidden">
+          <ComposerPrimitive.Attachments>{() => <ComposerAttachment />}</ComposerPrimitive.Attachments>
         </div>
-      </ThreadPrimitive.Viewport>
-
-      {busyThread && (
-        <div className="mx-auto flex w-full max-w-3xl items-center gap-2 px-4 pb-1 text-xs text-neutral-500">
-          <span className="inline-block h-3 w-3 animate-spin rounded-full border-[1.5px] border-current border-t-transparent opacity-70" />
-          Friday is still working on this. New steps show up here as they finish.
-        </div>
-      )}
-      <ComposerPrimitive.Root className="border-t border-neutral-200 dark:border-neutral-800">
-        <ComposerPrimitive.AttachmentDropzone className="mx-auto flex w-full max-w-3xl flex-col gap-2 p-2 sm:p-3 data-[dragging=true]:bg-sky-50 dark:data-[dragging=true]:bg-sky-950/40">
-          <div className="flex flex-wrap gap-1.5 empty:hidden">
-            <ComposerPrimitive.Attachments>{() => <ComposerAttachment />}</ComposerPrimitive.Attachments>
-          </div>
-          <div className="flex items-end gap-1.5 sm:gap-2">
-            <ComposerPrimitive.AddAttachment
-              multiple
-              className="rounded-xl border border-neutral-300 px-3 py-2 text-sm hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-900"
-              title="Attach files (or drop them here)"
-            >
-              📎
-            </ComposerPrimitive.AddAttachment>
-            <ComposerPrimitive.Input
-              rows={1}
-              autoFocus
-              submitOnEnter={!busyThread}
-              placeholder="Message Friday…"
-              className="max-h-40 min-w-0 flex-1 resize-none rounded-xl border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700"
-            />
+        <ComposerPrimitive.Input
+          rows={1}
+          autoFocus
+          submitOnEnter={!busyThread}
+          placeholder="Ask anything"
+          className="max-h-52 min-h-10 w-full resize-none bg-transparent px-3 py-1.5 text-[15px] outline-none placeholder:text-neutral-400"
+        />
+        <div className="flex items-center gap-1">
+          <ComposerPrimitive.AddAttachment
+            multiple
+            className="flex h-9 w-9 items-center justify-center rounded-full text-neutral-600 hover:bg-black/5 dark:text-neutral-300 dark:hover:bg-white/10"
+            title="Attach files (or drop them here)"
+          >
+            <Paperclip size={18} />
+          </ComposerPrimitive.AddAttachment>
+          <div className="ml-auto flex items-center gap-1.5">
             <VoiceButton />
             {busyThread ? (
-              <button type="button" onClick={() => void cancelRuns(busyThread)} className={stopBtn}>
-                Stop
+              <button type="button" onClick={() => void cancelRuns(busyThread)} className={sendBtn} title="Stop" aria-label="Stop">
+                <Square size={13} fill="currentColor" />
               </button>
             ) : (
               <>
                 <ThreadPrimitive.If running={false}>
-                  <ComposerPrimitive.Send className="rounded-xl bg-neutral-900 px-4 py-2 text-sm text-white disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900">
-                    Send
+                  <ComposerPrimitive.Send className={sendBtn} title="Send" aria-label="Send">
+                    <ArrowUp size={18} strokeWidth={2.5} />
                   </ComposerPrimitive.Send>
                 </ThreadPrimitive.If>
                 <ThreadPrimitive.If running>
                   {/* only Stop cancels the run; leaving the page lets it finish */}
-                  <ComposerPrimitive.Cancel onClick={requestStop} className={stopBtn}>
-                    Stop
+                  <ComposerPrimitive.Cancel onClick={requestStop} className={sendBtn} title="Stop" aria-label="Stop">
+                    <Square size={13} fill="currentColor" />
                   </ComposerPrimitive.Cancel>
                 </ThreadPrimitive.If>
               </>
             )}
           </div>
-        </ComposerPrimitive.AttachmentDropzone>
-      </ComposerPrimitive.Root>
+        </div>
+      </ComposerPrimitive.AttachmentDropzone>
+    </ComposerPrimitive.Root>
+  );
+}
+
+export function Thread({ userName }: { userName: string }) {
+  // a run started before this page was (re)opened: it keeps going; wait for it rather than starting a second one
+  const busyThread = useBusyThread();
+  return (
+    <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
+      {/* a new chat: greeting and message box in the middle of the page */}
+      <ThreadPrimitive.If empty>
+        <div className="flex flex-1 flex-col items-center justify-center gap-7 px-4 pb-[12vh]">
+          <h1 className="text-center text-[28px] font-medium tracking-tight">
+            What can I help with, {userName}?
+          </h1>
+          <div className="w-full max-w-3xl">
+            <Composer busyThread={busyThread} />
+          </div>
+        </div>
+      </ThreadPrimitive.If>
+
+      <ThreadPrimitive.If empty={false}>
+        <ThreadPrimitive.Viewport className="flex-1 overflow-y-auto pb-6">
+          <div className="mx-auto w-full max-w-3xl">
+            <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage, EditComposer }} />
+          </div>
+        </ThreadPrimitive.Viewport>
+
+        <div className="mx-auto w-full max-w-3xl px-3 pb-3 sm:px-4">
+          {busyThread && (
+            <div className="flex items-center gap-2 px-3 pb-2 text-xs text-neutral-500">
+              <span className="inline-block h-3 w-3 animate-spin rounded-full border-[1.5px] border-current border-t-transparent opacity-70" />
+              Friday is still working on this. New steps show up here as they finish.
+            </div>
+          )}
+          <Composer busyThread={busyThread} />
+          <p className="pt-2 text-center text-xs text-neutral-500">Friday can make mistakes. Check important info.</p>
+        </div>
+      </ThreadPrimitive.If>
     </ThreadPrimitive.Root>
   );
 }

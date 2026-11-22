@@ -17,6 +17,7 @@ x-python: &python
     POSTGRES_HOST: postgres
     POSTGRES_PORT: "5432"
     APP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-friday}:${POSTGRES_PASSWORD:-friday_secret}@postgres:5432/friday_app
+    SUBAGENT_WEBHOOK: http://bot:8100/subagent-done
     AEGRA_URL: http://friday:2026
     PUSH_URL: http://bot:8100/push
   volumes:

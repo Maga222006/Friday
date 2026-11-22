@@ -1,27 +1,34 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { PanelLeftOpen, SquarePen } from "lucide-react";
 import { MyRuntimeProvider } from "./MyRuntimeProvider";
 import { Thread } from "@/components/Thread";
 import { ThreadList } from "@/components/ThreadList";
 import { Schedules } from "@/components/Schedules";
-import { NewUserForm } from "@/components/NewUserForm";
-import { DeleteUserButton } from "@/components/DeleteUserButton";
 import { ConfigEditor } from "@/components/ConfigEditor";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { useUser } from "@/lib/useUser";
+import { AuthScreen } from "@/components/AuthScreen";
+import { ProfilesDialog } from "@/components/ProfilesDialog";
+import { UserMenu } from "@/components/UserMenu";
+import type { User } from "@/lib/chatApi";
+import { useSession } from "@/lib/useSession";
 
 const SIDEBAR_KEY = "friday.sidebar";
 const MOBILE = "(max-width: 767px)"; // Tailwind's md breakpoint
 
-const btn =
-  "rounded-lg border border-neutral-300 px-2 py-1 text-sm hover:bg-black/5 dark:border-neutral-700 dark:hover:bg-white/10";
+const iconBtn = "rounded-lg p-2 text-neutral-600 hover:bg-black/5 dark:text-neutral-300 dark:hover:bg-white/10";
 
 export default function Home() {
-  const { user, users, pick, add, drop, error } = useUser();
+  const { ready, user, login, logout } = useSession();
+  if (!ready) return null; // the stored login is read in the browser; avoids a login-screen flash
+  if (!user) return <AuthScreen onLogin={login} />;
+  // keyed by profile: logging in as someone else starts from a clean slate
+  return <ChatApp key={user.id} user={user} onLogout={logout} />;
+}
+
+function ChatApp({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [threadId, setThreadId] = useState<string | undefined>();
   const [refreshKey, setRefreshKey] = useState(0);
-  const [registering, setRegistering] = useState(false);
-  const [editingConfig, setEditingConfig] = useState(false);
+  const [dialog, setDialog] = useState<"profiles" | "config" | null>(null);
   // desktop: remembered open/closed; phone: a drawer that starts closed
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
@@ -35,17 +42,16 @@ export default function Home() {
     setSidebarOpen(open); // eslint-disable-line react-hooks/set-state-in-effect -- needs window, unknown during SSR
   }, []);
 
-  const toggleSidebar = () =>
-    setSidebarOpen((o) => {
-      if (!matchMedia(MOBILE).matches) {
-        try {
-          localStorage.setItem(SIDEBAR_KEY, o ? "closed" : "open");
-        } catch {
-          /* fine */
-        }
+  const setSidebar = (open: boolean) => {
+    setSidebarOpen(open);
+    if (!matchMedia(MOBILE).matches) {
+      try {
+        localStorage.setItem(SIDEBAR_KEY, open ? "open" : "closed");
+      } catch {
+        /* fine */
       }
-      return !o;
-    });
+    }
+  };
 
   // on a phone, picking a conversation closes the drawer
   const select = (id: string | undefined) => {
@@ -58,108 +64,66 @@ export default function Home() {
   const [runtimeEpoch, setRuntimeEpoch] = useState(0);
   const reloadRuntime = useCallback(() => setRuntimeEpoch((n) => n + 1), []);
 
-  const profile = (
-    <div className="relative space-y-2">
-      <div className="flex items-center gap-1.5">
-        <select
-          className="min-w-0 flex-1 rounded-lg border border-neutral-300 bg-transparent px-2 py-1 text-sm dark:border-neutral-700"
-          value={user?.id ?? ""}
-          onChange={(e) => {
-            const next = users.find((u) => u.id === Number(e.target.value));
-            if (next) {
-              pick(next);
-              setThreadId(undefined);
-            }
-          }}
-          aria-label="Profile"
-        >
-          {users.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.username}
-            </option>
-          ))}
-        </select>
-        <DeleteUserButton
-          user={user}
-          onDeleted={(u) => {
-            drop(u);
-            setThreadId(undefined);
-          }}
-        />
-        <button onClick={() => setRegistering((r) => !r)} className={btn} title="New profile">
-          +
-        </button>
-      </div>
-      {registering && (
-        <NewUserForm
-          className="bottom-full left-0 right-0 mb-2"
-          onCancel={() => setRegistering(false)}
-          onCreated={(u) => {
-            add(u);
-            setThreadId(undefined);
-            setRegistering(false);
-          }}
-        />
-      )}
-      <div className="flex gap-1.5">
-        <ThemeToggle className={`${btn} flex-1 text-xs`} />
-        <button onClick={() => setEditingConfig(true)} className={`${btn} flex-1 text-xs`} title="Edit config.yaml">
-          ⚙ Config
-        </button>
-      </div>
-    </div>
-  );
-
   return (
-    <main className="relative flex h-dvh overflow-hidden">
+    <main className="relative flex h-dvh overflow-hidden bg-background">
       {/* phone: dim the chat behind the open drawer */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setSidebarOpen(false)} aria-hidden />
       )}
       <div
         className={`fixed inset-y-0 left-0 z-40 transition-transform duration-200 md:static md:z-auto md:transition-[margin] ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full md:-ml-64 md:translate-x-0"
+          sidebarOpen ? "translate-x-0" : "-translate-x-full md:-ml-[260px] md:translate-x-0"
         }`}
       >
-        <ThreadList user={user} threadId={threadId} onSelect={select} refreshKey={refreshKey} footer={profile} />
+        <ThreadList
+          user={user}
+          threadId={threadId}
+          onSelect={select}
+          refreshKey={refreshKey}
+          onCollapse={() => setSidebar(false)}
+          footer={
+            <UserMenu
+              user={user}
+              onProfiles={() => setDialog("profiles")}
+              onConfig={() => setDialog("config")}
+              onLogout={onLogout}
+            />
+          }
+        />
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-2 border-b border-neutral-200 px-3 py-2.5 sm:gap-3 sm:px-4 dark:border-neutral-800">
-          <button onClick={toggleSidebar} className={`${btn} px-2.5`} aria-label="Toggle conversations" title="Conversations">
-            ☰
-          </button>
-          <span className="font-semibold tracking-tight">Friday</span>
-          {user && (
-            <span className="hidden truncate text-xs text-neutral-400 sm:inline">
-              {user.username}
-              {user.location?.name && ` · ${user.location.name}`}
-            </span>
+        <header className="flex h-14 shrink-0 items-center gap-1 px-2 sm:px-3">
+          {!sidebarOpen && (
+            <>
+              <button onClick={() => setSidebar(true)} className={iconBtn} aria-label="Open sidebar" title="Open sidebar">
+                <PanelLeftOpen size={20} />
+              </button>
+              <button onClick={() => select(undefined)} className={iconBtn} aria-label="New chat" title="New chat">
+                <SquarePen size={20} />
+              </button>
+            </>
           )}
-          <div className="ml-auto flex items-center gap-2">
+          <span className="px-2 text-lg font-medium text-neutral-700 dark:text-neutral-200">Friday</span>
+          <div className="ml-auto">
             <Schedules key={threadId ?? "none"} user={user} threadId={threadId} />
           </div>
         </header>
 
-        {error && (
-          <p className="px-4 py-3 text-sm text-red-500">
-            Could not reach the Friday API ({error}). Is the Telegram bot process running?
-          </p>
-        )}
-
         <MyRuntimeProvider
-          key={`${user?.id ?? "none"}:${runtimeEpoch}`}
+          key={runtimeEpoch}
           user={user}
           threadId={threadId}
           onThreadIdChange={setThreadId}
           onThreadsChanged={refreshThreads}
           onExternalUpdate={reloadRuntime}
         >
-          <Thread />
+          <Thread userName={user.username} />
         </MyRuntimeProvider>
       </div>
 
-      {editingConfig && <ConfigEditor onClose={() => setEditingConfig(false)} />}
+      {dialog === "config" && <ConfigEditor onClose={() => setDialog(null)} />}
+      {dialog === "profiles" && <ProfilesDialog me={user} onClose={() => setDialog(null)} onDeletedSelf={onLogout} />}
     </main>
   );
 }

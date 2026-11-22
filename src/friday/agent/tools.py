@@ -2,6 +2,7 @@ from langchain_community.tools.yahoo_finance_news import YahooFinanceNewsTool
 from langchain_community.utilities import OpenWeatherMapAPIWrapper
 from friday.agent.integrations.smart_home import smart_home_tools
 from langchain_tavily.tavily_search import TavilySearch
+from friday.database.security import auth_headers
 from friday.database.models import Location
 from langchain_tavily import TavilyExtract
 from langgraph.prebuilt import ToolRuntime
@@ -19,16 +20,13 @@ import os
 load_dotenv()
 
 tf = TimezoneFinder()
-tavily_search = TavilySearch(
-    max_results=5,
-    topic="general",
-    include_answer=True,
-)
-tavily_extract = TavilyExtract()
+
 yahoo = YahooFinanceNewsTool()
+tavily_search = TavilySearch(include_answer=True)
+tavily_extract = TavilyExtract()
 geolocator = Nominatim(user_agent="my_geocoder")
 weekday_mapping = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-aegra = get_client(url=os.getenv("AEGRA_URL", "http://localhost:2026"))
+client = get_client(url=os.getenv("AEGRA_URL", "http://localhost:2026"))
 
 def current_time(
     location_name: str | None = None,
@@ -110,40 +108,47 @@ async def schedule(prompt: str, cron: str, runtime: ToolRuntime[Ctx] = None) -> 
           "*/30 * * * * *"   every 30 seconds (only for checking a background task)"""
     location = runtime.context.user.location
     try:
-        cron_job = await aegra.crons.create_for_thread(
+        cron_job = await client.crons.create_for_thread(
             runtime.config["configurable"]["thread_id"], "friday",
             schedule=cron,
             timezone=location.timezone if location and location.timezone else "UTC",
             input={"messages": [{"role": "human", "content": prompt}]},
             context=runtime.context.model_dump(mode="json"),
+            headers=auth_headers(runtime.context.user.id),
             enabled=False,
         )
     except Exception as e:
         return f"Couldn't schedule: {e}"
-    await aegra.crons.update(
+    await client.crons.update(
         cron_job["cron_id"],
         enabled=True,
+        headers=auth_headers(runtime.context.user.id),
         input={"messages": [{"role": "human", "content": f"[Scheduled {cron_job["cron_id"]}] {prompt}"}]}
     )
     return f"Scheduled, id {cron_job['cron_id']}."
 
 async def list_schedules(runtime: ToolRuntime[Ctx]) -> str:
     """List this conversation's schedules."""
-    crons = await aegra.crons.search(thread_id=runtime.config["configurable"]["thread_id"])
+    crons = await client.crons.search(
+        thread_id=runtime.config["configurable"]["thread_id"],
+        headers=auth_headers(runtime.context.user.id)
+    )
     return "\n".join(f"{c['cron_id']}: {c['schedule']} ({c['payload'].get('timezone', 'UTC')}): "
                      f"{c['payload']['input']['messages'][0]['content']}" for c in crons) or "No schedules."
 
 async def cancel_schedule(schedule_id: str, runtime: ToolRuntime[Ctx]) -> str:
     """Cancel a schedule by its id (see list_schedules)."""
-    await aegra.crons.delete(schedule_id)
+    await client.crons.delete(schedule_id, headers=auth_headers(runtime.context.user.id))
     return "Cancelled."
 
 research_tools = [tavily_search, tavily_extract, yahoo]
 
+general_tools = [tavily_search,
+    current_time, weather,
+    *smart_home_tools]
+
 tools = [
     schedule, list_schedules, cancel_schedule,
     remember, recall, forget,
-    current_time, weather,
-    *smart_home_tools,
     push_on_telegram
-]
+] + general_tools

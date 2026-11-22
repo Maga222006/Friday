@@ -45,13 +45,21 @@ export function MyRuntimeProvider({
   const [busyThread, setBusyThread] = useState<string | undefined>();
   const busy = threadId && busyThread === threadId ? threadId : undefined;
 
-  const threadList = useMemo(() => createAegraThreadListAdapter(user), [user]);
+  // the adapters read the latest profile through a ref, so they're created once:
+  // replacing the thread-list adapter (a refreshed user object, a hot reload) makes
+  // assistant-ui call onThreadIdChange mid-render ("useEffectEvent cannot be called during render")
+  const userRef = useRef(user);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+  // eslint-disable-next-line react-hooks/refs -- read in the adapter's async calls, not during render
+  const [threadList] = useState(() => createAegraThreadListAdapter(() => userRef.current));
 
   const voice = useMemo(
     () =>
-      // eslint-disable-next-line react-hooks/refs -- the ref is read in callbacks, not during render
+      // eslint-disable-next-line react-hooks/refs -- the refs are read in callbacks, not during render
       createLiveKitVoiceAdapter({
-        getUser: () => user,
+        getUser: () => userRef.current,
         getThreadId: async () => {
           const item = runtimeRef.current!.threads.mainItem;
           return item.getState().remoteId ?? (await item.initialize()).remoteId;
@@ -62,7 +70,7 @@ export function MyRuntimeProvider({
           onThreadsChanged();
         },
       }),
-    [user, onThreadsChanged, onExternalUpdate],
+    [onThreadsChanged, onExternalUpdate],
   );
 
   const runtime = useLangGraphRuntime({

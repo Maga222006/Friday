@@ -7,7 +7,8 @@
     "index": {
       "embed": "google_genai:gemini-embedding-001",
       "dims": 3072,
-      "fields": ["fact"]
+      "fields": ["fact"],
+      "ann_index_config": {"kind": "hnsw", "vector_type": "halfvec"}
     }
   },
   "http": {
@@ -15,6 +16,16 @@
       "allow_origins": ["http://localhost:3000", "http://localhost:3001"],
       "allow_credentials": true
     }
+  },
+  "auth": {
+    "path": "./src/friday/auth.py:auth"
+  },
+  "webhooks": {
+    "url": {
+      "allowed_domains": ["localhost", "bot"],
+      "require_https": false
+    },
+    "headers": { "x-friday-hook": "${{ env.LG_WEBHOOK_SECRET }}" }
   },
   "env": ".env"
 }

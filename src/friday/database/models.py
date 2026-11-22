@@ -34,15 +34,17 @@ class Location(BaseModel):
 
 
 class Users(SQLModel, table=True):
-    id: int | None = Field(default=None, primary_key=True)
-    username: str = Field(index=True)
+    id: int | None = Field(default=None, unique=True, primary_key=True)
+    username: str = Field(index=True, unique=True)
     telegram_id: str | None = Field(default=None, index=True, unique=True)
     location: dict | None = Field(default=None, sa_column=Column(JSON))
+    password_hash: str
 
 class UserForm(BaseModel):
     username: str
     telegram_id: str | None = None
     location: str | None = None
+    password: str
 
 class User(SQLModel):
     id: int
@@ -58,3 +60,7 @@ class User(SQLModel):
             telegram_id=row.telegram_id,
             location=Location(**row.location) if row.location else None,
        )
+
+class LoginForm(BaseModel):
+    username: str
+    password: str

@@ -32,7 +32,7 @@ export function createLiveKitVoiceAdapter({
         h.setStatus({ type: "starting" });
 
         const threadId = await getThreadId();
-        const { url, token } = await fetchVoiceToken(user.id, threadId);
+        const { url, token } = await fetchVoiceToken(threadId);
         const room = new Room({ adaptiveStream: true, dynacast: true });
         const audioEls: HTMLAudioElement[] = [];
 

@@ -1,15 +1,18 @@
 from livekit.agents import Agent, AgentSession, JobContext, WorkerOptions, cli
-from langchain_core.messages import AIMessageChunk, AIMessage, SystemMessage, HumanMessage
+from langchain_core.messages import AIMessageChunk, HumanMessage
 from livekit.plugins.google.beta import GeminiSTT, GeminiTTS
 from friday.bridge import client, thread_for, _as_text
+from friday.database.security import auth_headers
 from langgraph.pregel.remote import RemoteGraph
 from livekit.plugins import langchain, silero
 from friday.database.db import get_user
 from friday.agent.context import Ctx
 from dotenv import load_dotenv
+import datetime
 import asyncio
 import logging
 import os
+
 
 load_dotenv()
 
@@ -29,7 +32,7 @@ class VoiceRemoteGraph(RemoteGraph):
         said = [m for m in input.get("messages", [])[-1:] if isinstance(m, HumanMessage)]
         if not said:
             return
-        await client.threads.create(thread_id=self.thread_id, if_exists="do_nothing", metadata=self.metadata)
+        await self.client.threads.create(thread_id=self.thread_id, if_exists="do_nothing", metadata=self.metadata)
         async for item in super().astream({"messages": said}, *args, **kwargs):
             if isinstance(item, tuple) and len(item) == 2 and isinstance(item[0], dict):
                 msg, meta = item
@@ -38,7 +41,7 @@ class VoiceRemoteGraph(RemoteGraph):
                 item = (AIMessageChunk(content=msg.get("content", ""), id=msg.get("id")), meta)
             yield item
 
-async def speak_schedules(session: AgentSession, thread_id: str) -> None:
+async def speak_schedules(session: AgentSession, thread_id: str, client) -> None:
     seen = None
     while True:
         await asyncio.sleep(5)
@@ -50,7 +53,7 @@ async def speak_schedules(session: AgentSession, thread_id: str) -> None:
         asked = next((m for m in reversed(msgs) if m["type"] == "human"), {})
         reply = _as_text(last.get("content", "")).strip()
         if (seen and last.get("id") != seen and last.get("type") == "ai"
-                and str(asked.get("content", "")).startswith("[Scheduled") and reply not in ("", "-")):
+                and str(asked.get("content", "")).startswith(("[Scheduled", "[Subagent done")) and reply not in ("", "-")):
             session.say(reply, add_to_chat_ctx=False)
         seen = last.get("id") or seen
 
@@ -79,6 +82,11 @@ async def entrypoint(ctx: JobContext) -> None:
         logger.info("serving %s (id=%s)", user.username, user.id)
         thread_id = participant.attributes.get("thread_id") or thread_for(user.id, CHANNEL)
 
+    graph = VoiceRemoteGraph(
+        "friday", url=AEGRA_URL, thread_id=thread_id,
+        metadata={"user_id": user.id, "channel": CHANNEL},
+        headers=auth_headers(user.id, datetime.timedelta(hours=12))
+    )
     session = AgentSession(
         vad=silero.VAD.load(),
         stt=GeminiSTT(language_codes=["en-US", "ru-RU"]),
@@ -88,8 +96,7 @@ async def entrypoint(ctx: JobContext) -> None:
             instructions=None
         ),
         llm=langchain.LLMAdapter(
-            graph=VoiceRemoteGraph("friday", url=AEGRA_URL, thread_id=thread_id,
-                                   metadata={"user_id": user.id, "channel": CHANNEL}),
+            graph=graph,
             config={"configurable": {"thread_id": thread_id}},
             context=Ctx(user=user, channel=CHANNEL).model_dump(mode="json"),
         ),
@@ -98,7 +105,7 @@ async def entrypoint(ctx: JobContext) -> None:
     if room_mic:
         session.on("close", lambda ev: os._exit(1))
     await session.start(room=ctx.room, agent=Agent(instructions="Speak naturally and briefly. No markdown, no lists."))
-    task = asyncio.create_task(speak_schedules(session, thread_id))
+    task = asyncio.create_task(speak_schedules(session, thread_id, graph.client))
     async def _stop():
         task.cancel()
     ctx.add_shutdown_callback(_stop)

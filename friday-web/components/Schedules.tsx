@@ -1,4 +1,5 @@
 "use client";
+import { CalendarClock } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Cron } from "@langchain/langgraph-sdk";
 import { createCron, deleteCron, getThread, listCrons, type User } from "@/lib/chatApi";
@@ -85,13 +86,20 @@ export function Schedules({ user, threadId }: { user: User | null; threadId: str
     <div className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
-        className="rounded-lg border border-neutral-300 px-2 py-1 text-sm dark:border-neutral-700"
+        className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-neutral-600 hover:bg-black/5 dark:text-neutral-300 dark:hover:bg-white/10"
+        title="Schedules for this conversation"
       >
-        Schedules{crons.length ? ` (${crons.length})` : ""}
+        <CalendarClock size={18} />
+        <span className="hidden sm:inline">Schedules</span>
+        {crons.length > 0 && (
+          <span className="rounded-full bg-neutral-900 px-1.5 text-[11px] leading-[18px] text-white dark:bg-white dark:text-neutral-900">
+            {crons.length}
+          </span>
+        )}
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-20 mt-2 w-80 rounded-xl border border-neutral-200 bg-white p-3 text-sm shadow-lg dark:border-neutral-800 dark:bg-neutral-950">
+        <div className="absolute right-0 top-full z-20 mt-2 w-80 rounded-xl border border-neutral-200 bg-white p-3 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
           <p className="mb-2 text-xs text-neutral-400">
             Runs on this thread · {timezone}
           </p>

@@ -1,6 +1,7 @@
 import { Client, type Cron, type Thread } from "@langchain/langgraph-sdk";
 import type { LangChainMessage } from "@assistant-ui/react-langgraph";
 import { withSubagentProgress } from "./subagentProgress";
+import { authHeader, handleUnauthorized } from "./session";
 
 export type Location = { name: string | null; timezone: string | null };
 export type User = {
@@ -24,7 +25,16 @@ const FRIDAY_API = `${ORIGIN}/friday`;
  *  schedules, pushes). Aegra has no thread-level stream, so we poll. */
 export const POLL_MS = 3000;
 
-export const client = new Client({ apiUrl: `${ORIGIN}/aegra` });
+/** Every Aegra request carries the logged-in profile's token; Aegra's auth turns it into the user. */
+export const client = new Client({
+  apiUrl: `${ORIGIN}/aegra`,
+  apiKey: null,
+  onRequest: (_url, init) => {
+    const headers = new Headers(init.headers);
+    for (const [k, v] of Object.entries(authHeader())) headers.set(k, v);
+    return { ...init, headers };
+  },
+});
 
 /** The Ctx the agent expects — same shape bridge.py sends. */
 export const contextFor = (user: User, channel: string = CHANNEL) => ({ user, channel });
@@ -83,7 +93,14 @@ export const forDisplay = (messages: LangChainMessage[]): LangChainMessage[] =>
 export const setThreadTitle = (threadId: string, title: string) =>
   client.threads.update(threadId, { metadata: { title } });
 
-export const deleteThread = (threadId: string) => client.threads.delete(threadId);
+/** Idempotent: a thread that's already gone (deleted twice, or from another tab) counts as deleted. */
+export const deleteThread = async (threadId: string): Promise<void> => {
+  try {
+    await client.threads.delete(threadId);
+  } catch (e) {
+    if ((e as { status?: number })?.status !== 404) throw e;
+  }
+};
 
 const meta = (t: Thread) => (t.metadata ?? {}) as Record<string, unknown>;
 
@@ -133,6 +150,7 @@ export async function* streamRun(
   checkpointId?: string,
 ) {
   let runId: string | undefined;
+  let failure: string | undefined;
   stopRequested = false;
   const onAbort = () => {
     if (!stopRequested) return; // just leaving: let it finish in the background
@@ -153,12 +171,34 @@ export async function* streamRun(
         ...(checkpointId && { checkpointId }),
       }),
     )) {
+      // Aegra's 10 s keep-alive pings come through as a nameless event with data null
+      // (the SDK keeps the last event id after a ping); nothing to show
+      if (!ev.event) continue;
       if (ev.event === "metadata") runId = (ev.data as { run_id?: string }).run_id ?? runId;
+      // a failed run sends `error`, then `end {status: "error"}`; the runtime shows neither, so surface the reason
+      if (ev.event === "error") failure = (ev.data as { message?: string } | undefined)?.message ?? failure;
+      if ((ev.event as string) === "end" && (ev.data as { status?: string } | undefined)?.status === "error") {
+        throw new Error(await runError(threadId, runId, failure));
+      }
+      // Aegra's own end-of-run marker; the runtime doesn't know it and would log "Unhandled event"
+      if ((ev.event as string) === "end") continue;
       yield ev;
     }
   } finally {
     signal.removeEventListener("abort", onAbort);
   }
+}
+
+/** Aegra's error for a failed run, shortened for the chat (the full trace is in Aegra's log). */
+async function runError(threadId: string, runId?: string, fallback?: string): Promise<string> {
+  try {
+    const run = runId ? ((await client.runs.get(threadId, runId)) as { error_message?: string | null }) : null;
+    const msg = run?.error_message?.trim();
+    if (msg) return `Friday couldn't answer: ${msg.length > 300 ? `${msg.slice(0, 300)}…` : msg}`;
+  } catch {
+    /* fall through */
+  }
+  return `Friday couldn't answer: ${fallback ?? "the run failed"}. Details are in the Aegra log.`;
 }
 
 /**
@@ -209,33 +249,42 @@ export const deleteCron = (cronId: string) => client.crons.delete(cronId);
 
 /* ------------------------------------------------------------ friday api */
 
-export const fetchUsers = async (): Promise<User[]> => {
-  const r = await fetch(`${FRIDAY_API}/users`);
-  if (!r.ok) throw new Error(`GET /users -> ${r.status}`);
-  return r.json();
-};
+class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
 
-export const createUser = async (form: {
-  username: string;
-  telegram_id?: string;
-  location?: string;
-}): Promise<User> => {
-  const r = await fetch(`${FRIDAY_API}/users`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(form),
+/** Bot API call with the session token; a 401 logs out, other errors carry the server's message. */
+async function friday<T>(path: string, init: RequestInit = {}, { auth = true } = {}): Promise<T> {
+  const r = await fetch(`${FRIDAY_API}${path}`, {
+    ...init,
+    headers: { "content-type": "application/json", ...(auth ? authHeader() : {}), ...init.headers },
   });
   if (!r.ok) {
     const detail = await r.json().then((j) => j.detail, () => null);
-    throw new Error(typeof detail === "string" ? detail : `POST /users -> ${r.status}`);
+    const err = new ApiError(typeof detail === "string" ? detail : `${init.method ?? "GET"} ${path} -> ${r.status}`, r.status);
+    if (auth) handleUnauthorized(err);
+    throw err;
   }
   return r.json();
-};
+}
 
-export const deleteUser = async (userId: number): Promise<void> => {
-  const r = await fetch(`${FRIDAY_API}/users/${userId}`, { method: "DELETE" });
-  if (!r.ok && r.status !== 404) throw new Error(`DELETE /users/${userId} -> ${r.status}`);
-};
+/** Whether any profile exists yet: if not, the first visitor creates the owner account. */
+export const fetchSetup = () => friday<{ has_users: boolean }>("/setup", {}, { auth: false });
+
+export const login = (username: string, password: string) =>
+  friday<{ token: string; user: User }>("/login", { method: "POST", body: JSON.stringify({ username, password }) }, { auth: false });
+
+export const fetchUsers = () => friday<User[]>("/users");
+
+export type NewProfile = { username: string; password: string; telegram_id?: string; location?: string };
+
+/** The very first profile is created without a token; every later one needs a logged-in user. */
+export const createUser = (form: NewProfile, { first = false } = {}) =>
+  friday<User>("/users", { method: "POST", body: JSON.stringify(form) }, { auth: !first });
+
+export const deleteUser = (userId: number) => friday<User>(`/users/${userId}`, { method: "DELETE" });
 
 /** Threads of the user (their schedules cascade). Memories live in the
  *  agent's store, which Aegra's HTTP store API can't reach (it scopes every
@@ -244,12 +293,6 @@ export const purgeUserThreads = async (user: User): Promise<void> => {
   await Promise.all((await listThreads(user)).map((t) => deleteThread(t.thread_id)));
 };
 
-export const fetchVoiceToken = async (
-  userId: number,
-  threadId: string,
-): Promise<{ url: string; token: string }> => {
-  const q = new URLSearchParams({ user_id: String(userId), thread_id: threadId });
-  const r = await fetch(`${FRIDAY_API}/voice/token?${q}`);
-  if (!r.ok) throw new Error(`GET /voice/token -> ${r.status}`);
-  return r.json();
-};
+/** The bot API reads the user from the token; the call joins `threadId`. */
+export const fetchVoiceToken = (threadId: string) =>
+  friday<{ url: string; token: string }>(`/voice/token?${new URLSearchParams({ thread_id: threadId })}`);
