@@ -12,3 +12,4 @@ config.yaml
 .idea/
 workspace/
 config.yaml.bak
+.next/

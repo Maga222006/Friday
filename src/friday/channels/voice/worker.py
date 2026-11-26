@@ -1,9 +1,9 @@
 from livekit.agents import Agent, AgentSession, JobContext, WorkerOptions, cli
 from langchain_core.messages import AIMessageChunk, HumanMessage
 from livekit.plugins.google.beta import GeminiSTT, GeminiTTS
-from friday.bridge import client, thread_for, _as_text
 from friday.database.security import auth_headers
 from langgraph.pregel.remote import RemoteGraph
+from friday.bridge import thread_for, _as_text
 from livekit.plugins import langchain, silero
 from friday.database.db import get_user
 from friday.agent.context import Ctx
@@ -68,18 +68,11 @@ async def entrypoint(ctx: JobContext) -> None:
         thread_id = thread_for(user.id, CHANNEL)
     else:
         participant = await ctx.wait_for_participant()
-        logger.info("participant joined: %s", participant.identity)
-
         identity = participant.identity or ""
-        if not identity.startswith("user-"):
-            logger.warning("unknown identity %r — not joining", identity)
-            return
-
-        user = await get_user(int(identity.removeprefix("user-")))
+        user = identity.startswith("user-") and await get_user(int(identity.removeprefix("user-")))
         if not user:
-            logger.warning("no user row for %r", identity)
+            logger.warning("unknown participant %r, not joining", identity)
             return
-        logger.info("serving %s (id=%s)", user.username, user.id)
         thread_id = participant.attributes.get("thread_id") or thread_for(user.id, CHANNEL)
 
     graph = VoiceRemoteGraph(
@@ -104,8 +97,10 @@ async def entrypoint(ctx: JobContext) -> None:
     )
     if room_mic:
         session.on("close", lambda ev: os._exit(1))
+
     await session.start(room=ctx.room, agent=Agent(instructions="Speak naturally and briefly. No markdown, no lists."))
     task = asyncio.create_task(speak_schedules(session, thread_id, graph.client))
+
     async def _stop():
         task.cancel()
     ctx.add_shutdown_callback(_stop)

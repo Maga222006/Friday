@@ -1,7 +1,6 @@
-from langgraph_sdk import Auth
-
-from friday.database.db import get_user
+from friday.database.db import get_user, thread_owner, delete_thread_chunks
 from friday.database.security import verify_token, SYSTEM
+from langgraph_sdk import Auth
 
 auth = Auth()
 
@@ -44,3 +43,14 @@ async def user_from_server(ctx: Auth.types.AuthContext, value: dict):
     if user is None:
         raise Auth.exceptions.HTTPException(status_code=401, detail="Profile no longer exists")
     return {"context": {"user": user.model_dump(mode="json")}}
+
+@auth.on.threads.delete
+async def delete_chunks(ctx: Auth.types.AuthContext, value: dict):
+    tid = value.get("thread_id")
+    if not tid or value.get("run_id"):
+        return None
+    tid = str(tid)
+    owner = await thread_owner(tid)
+    if owner and ctx.user.identity in (owner, SYSTEM):
+        await delete_thread_chunks(owner, tid)
+    return None

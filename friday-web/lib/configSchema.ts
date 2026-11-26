@@ -7,7 +7,7 @@ import { parse, YAMLParseError } from "yaml";
  */
 export type ConfigCheck = { errors: string[]; warnings: string[] };
 
-const KNOWN_TOP = new Set(["models", "mcp"]);
+const KNOWN_TOP = new Set(["models", "mcp", "voice"]);
 const MCP_TRANSPORTS = new Set(["http", "streamable_http", "sse", "stdio", "websocket"]);
 const SECRET_KEY = /(token|secret|password|api[_-]?key|authorization)/i;
 

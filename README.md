@@ -121,6 +121,10 @@ mcp:
   langchain_docs:
     transport: http
     url: https://docs.langchain.com/mcp
+
+voice:
+  room_user: 1
+  wake_word: friday
 ```
 
 `${VAR}` in `config.yaml` is filled from `.env`, so tokens can stay out of the file.
@@ -211,3 +215,15 @@ microphone permission on the first run.
 - The ⚙ Config editor only works from this machine, the home network or Tailscale.
 - The agent's `/workspace/` backend can run shell commands on the host. Remove it from
   `src/friday/agent/graph.py` if you don't need it.
+---
+## Roadmap
+
+- [x] Web, Telegram and voice channels on one self-hosted Aegra stack
+- [x] Long-term memory + cross-thread conversation recall (semantic chunking)
+- [x] Background subagents: `researcher_async`, `general_async`
+- [x] Schedules, code interpreter, `/workspace/` and `/skills/` folders
+- [ ] Friday writes and edits its own skills
+- [ ] Claude Code skill (headless runs, resumable sessions)
+- [ ] Room voice: "Friday" wake word, conversation mode until a long silence
+- [ ] Local speech: Whisper speech-to-text, cloned-voice text-to-speech
+- [ ] Per-thread folder access from the web UI

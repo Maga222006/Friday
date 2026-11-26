@@ -1,9 +1,4 @@
 """Telegram channel: polls Telegram, and serves a push endpoint for the agent."""
-from langchain_core.messages import HumanMessage
-from playhouse.pwasyncio import await_
-
-from friday.agent.context import Ctx
-from friday.bridge import _as_text, client
 from friday.database.security import verify_password, WEB_TOKEN_TTL, mint, hash_password, verify_token, auth_headers
 from friday.database.db import create_user, list_users, remove_user, thread_owner, get_user
 from aiogram.client.default import DefaultBotProperties
@@ -12,11 +7,14 @@ from friday.channels.telegram.handlers import router
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, HTTPException, Header
 from aiogram.exceptions import TelegramBadRequest
+from langchain_core.messages import HumanMessage
 from friday.database.models import LoginForm
 from friday.database.db import get_user_row
+from friday.bridge import _as_text, client
 from sqlalchemy.exc import IntegrityError
 from friday.database.models import User
 from friday.database.db import init_db
+from friday.agent.context import Ctx
 from aiogram.enums import ParseMode
 from aiogram import Bot, Dispatcher
 from dotenv import load_dotenv

@@ -73,7 +73,8 @@ services:
       - ./src:/app/src:ro
       - ./aegra.json:/app/aegra.json:ro
       - ./config.yaml:/app/config.yaml:ro
-      - workspace:/app/workspace
+      - ./workspace:/app/workspace
+      - ./skills:/app/skills
     depends_on:
       postgres:
         condition: service_healthy
@@ -161,5 +162,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
-  workspace:
   caddy_data:

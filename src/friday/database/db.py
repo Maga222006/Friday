@@ -1,4 +1,3 @@
-from playhouse.pwasyncio import await_
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from langgraph.store.postgres import AsyncPostgresStore
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -15,7 +14,7 @@ AEGRA_DB = "postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{POSTGRES_HOST}:{PO
 engine = create_async_engine(os.environ["APP_DATABASE_URL"], echo=False)
 async_session = async_sessionmaker(
     engine,
-    class_=AsyncSession,
+    class_= AsyncSession,
     expire_on_commit=False
 )
 
@@ -39,12 +38,18 @@ async def remove_user(user_id: int) -> User | None:
             return None
         await session.delete(row)
         await session.commit()
-    ns = (str(user_id), "memories")
     async with AsyncPostgresStore.from_conn_string(AEGRA_DB) as store:
-        while items := await store.asearch(ns, limit=100):
+        while items := await store.asearch((str(user_id),), limit=100):
             for item in items:
-                await store.adelete(ns, item.key)
+                await store.adelete(item.namespace, item.key)
     return User.from_row(row)
+
+async def delete_thread_chunks(user_id: str, thread_id: str) -> None:
+    async with AsyncPostgresStore.from_conn_string(AEGRA_DB) as store:
+        while items := await store.asearch((str(user_id), "chunks"), filter={"thread_id": thread_id}, limit=1000):
+            for item in items:
+                await store.adelete(item.namespace, item.key)
+        await store.adelete((str(user_id), "chunk_state"), thread_id)
 
 async def thread_owner(thread_id: str) -> str | None:
     """Owner of an Aegra thread, read from Aegra's own table (SYSTEM can't open users' threads)."""

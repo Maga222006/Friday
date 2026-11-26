@@ -1,9 +1,8 @@
 """Main Friday graph. Must expose a module-level `graph` object."""
-from deepagents import GeneralPurposeSubagentProfile, HarnessProfile, register_harness_profile
-from friday.agent.middleware import system_prompt, tool_errors_as_messages, bind_user
-from deepagents.backends import CompositeBackend, StateBackend, LocalShellBackend
-from friday.agent.subagents.research import research_agent_async
 from langchain.agents.middleware import ModelFallbackMiddleware, ContextEditingMiddleware, ClearToolUsesEdit
+from friday.agent.middleware import system_prompt, tool_errors_as_messages, after_run
+from deepagents.backends import CompositeBackend, StateBackend, FilesystemBackend
+from friday.agent.subagents.research import research_agent_async
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from friday.agent.subagents.general import general_agent_async
 from langchain_quickjs import CodeInterpreterMiddleware
@@ -34,10 +33,8 @@ async def build_graph():
     backend = CompositeBackend(
         default=StateBackend(),
         routes={
-            "/workspace/": LocalShellBackend(
-                root_dir="./workspace",
-                virtual_mode=True
-            )
+            "/workspace/": FilesystemBackend(root_dir="./workspace", virtual_mode=True),
+            "/skills/": FilesystemBackend(root_dir="./skills", virtual_mode=True),
         }
     )
     return create_deep_agent(
@@ -51,7 +48,8 @@ async def build_graph():
             ContextEditingMiddleware(edits=[ClearToolUsesEdit(trigger=30_000, keep=3)]),
             tool_errors_as_messages,
             system_prompt,
-            bind_user
+            after_run
         ],
+        skills=["/skills/"],
         backend=backend,
     )

@@ -1,7 +1,8 @@
 {
   "graphs": {
     "friday": "./src/friday/agent/graph.py:build_graph",
-    "researcher": "./src/friday/agent/subagents/research.py:research_graph"
+    "researcher": "./src/friday/agent/subagents/research.py:research_graph",
+    "general": "./src/friday/agent/subagents/general.py:general_graph"
   },
   "store": {
     "index": {

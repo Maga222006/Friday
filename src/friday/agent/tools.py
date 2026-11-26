@@ -66,12 +66,15 @@ def remember(fact: str, runtime: ToolRuntime[Ctx]):
     return f"Remebered: {fact}"
 
 def recall(query: str, runtime: ToolRuntime[Ctx], limit: int = 5):
-    """Retrieve the remembered facts from memory."""
-    ns = (str(runtime.context.user.id), "memories")
+    """Search memory by meaning: remembered facts about the user AND past conversations (any thread or channel)."""
+    ns = (str(runtime.context.user.id),)
     memories = runtime.store.search(ns, query=query, limit=limit)
-    if not memories:
-        return "Nothing relevant remembered."
-    return "\n".join(f"- {memory.value['fact']}" for memory in memories)
+    return "\n".join(
+        f"- {memory.value['fact']}" if memory.namespace[-1] == "memories"
+        else f"- [{memory.value['date']} {memory.value.get('channel', '')}] {memory.value['text'][:600]}"
+        for memory in memories
+        if memory.value.get("thread_id") != runtime.config["configurable"]["thread_id"]
+    ) or "Nothing found."
 
 def forget(query: str, runtime: ToolRuntime[Ctx]):
     """Remove the remembered facts from memory."""

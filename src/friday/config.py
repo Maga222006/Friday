@@ -15,15 +15,19 @@ CONFIG_PATH = Path(__file__).resolve().parents[2]/"config.yaml"
 # (kwargs for init_chat_model). The agent and ModelFallbackMiddleware accept both.
 Model = Annotated[str | BaseChatModel, BeforeValidator(lambda v: init_chat_model(**v) if isinstance(v, dict) else v)]
 
+class Voice(BaseModel):
+    room_user: int | None = None
+    wake_word: str = "friday"
+
 class Models(BaseModel):
     primary: Model
     fallbacks: list[Model] = []
     researcher: Model
 
-
 class Config(BaseModel):
     models: Models
     mcp: dict[str, dict] = {}
+    voice: Voice = Voice()
 
 # ${VAR} placeholders are filled from the environment (.env), so secrets stay out of the file
 def load_cfg() -> Config:

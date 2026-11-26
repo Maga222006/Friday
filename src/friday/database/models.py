@@ -1,6 +1,6 @@
-from pydantic import BaseModel, model_validator
-from timezonefinder import TimezoneFinder
 from sqlmodel import SQLModel, Field, Column, JSON
+from timezonefinder import TimezoneFinder
+from pydantic import BaseModel
 from geopy import Nominatim
 
 tf = TimezoneFinder()
