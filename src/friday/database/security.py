@@ -8,7 +8,7 @@ import os
 load_dotenv()
 ALGORITHM = "HS256"
 WEB_TOKEN_TTL = datetime.timedelta(days=30)
-SYSTEM = "system"
+SYSTEM = "friday-system"
 
 def jwt_secret() -> str:
     return os.environ["JWT_SECRET"]

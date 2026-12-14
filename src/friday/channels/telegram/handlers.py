@@ -43,8 +43,8 @@ async def _content(m: Message) -> str | list[dict]:
 
 async def _typing(m: Message, stop: asyncio.Event) -> None:
     while not stop.is_set():
-        await m.bot.send_chat_action(m.chat.id, ChatAction.TYPING)
         try:
+            await m.bot.send_chat_action(m.chat.id, ChatAction.TYPING)
             await asyncio.wait_for(stop.wait(), timeout=4)
         except asyncio.TimeoutError:
             pass

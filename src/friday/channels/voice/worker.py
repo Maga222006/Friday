@@ -1,18 +1,18 @@
-from livekit.agents import Agent, AgentSession, JobContext, WorkerOptions, cli
+from livekit.agents import Agent, AgentSession, JobContext, WorkerOptions, cli, room_io
+from livekit.plugins import langchain, silero, noise_cancellation
 from langchain_core.messages import AIMessageChunk, HumanMessage
-from livekit.plugins.google.beta import GeminiSTT, GeminiTTS
 from friday.database.security import auth_headers
 from langgraph.pregel.remote import RemoteGraph
 from friday.bridge import thread_for, _as_text
-from livekit.plugins import langchain, silero
 from friday.database.db import get_user
 from friday.agent.context import Ctx
+from livekit.plugins import openai
 from dotenv import load_dotenv
+from friday.config import cfg
 import datetime
 import asyncio
 import logging
 import os
-
 
 load_dotenv()
 
@@ -21,6 +21,29 @@ logger = logging.getLogger("friday.voice")
 
 AEGRA_URL = os.getenv("AEGRA_URL", "http://localhost:2026")
 CHANNEL = "voice"
+
+def make_stt(c):
+    if isinstance(c, str):
+        return c
+    return openai.STT(
+        base_url=c.base_url,
+        api_key=c.api_key,
+        model=c.model,
+        temperature=0.0,
+        detect_language=True
+    )
+
+def make_tts(c):
+    if isinstance(c, str):
+        return c
+    openai.tts.AUDIO_STREAM_MODELS.add(c.model)
+    return openai.TTS(
+        base_url=c.base_url,
+        api_key=c.api_key,
+        model=c.model,
+        response_format="pcm",
+        **({"voice": c.voice} if c.voice else {})
+    )
 
 class VoiceRemoteGraph(RemoteGraph):
 
@@ -67,7 +90,10 @@ async def entrypoint(ctx: JobContext) -> None:
         user = await get_user(int(os.getenv("VOICE_USER_ID", "1")))
         thread_id = thread_for(user.id, CHANNEL)
     else:
-        participant = await ctx.wait_for_participant()
+        try:
+            participant = await ctx.wait_for_participant()
+        except RuntimeError:
+            return
         identity = participant.identity or ""
         user = identity.startswith("user-") and await get_user(int(identity.removeprefix("user-")))
         if not user:
@@ -81,13 +107,9 @@ async def entrypoint(ctx: JobContext) -> None:
         headers=auth_headers(user.id, datetime.timedelta(hours=12))
     )
     session = AgentSession(
-        vad=silero.VAD.load(),
-        stt=GeminiSTT(language_codes=["en-US", "ru-RU"]),
-        tts=GeminiTTS(
-            model="gemini-3.8-flash-lite-tts",
-            voice_name="Kore",
-            instructions=None
-        ),
+        vad=silero.VAD.load(min_speech_duration=0.2),
+        stt=make_stt(cfg.voice.stt),
+        tts=make_tts(cfg.voice.tts),
         llm=langchain.LLMAdapter(
             graph=graph,
             config={"configurable": {"thread_id": thread_id}},
@@ -98,7 +120,13 @@ async def entrypoint(ctx: JobContext) -> None:
     if room_mic:
         session.on("close", lambda ev: os._exit(1))
 
-    await session.start(room=ctx.room, agent=Agent(instructions="Speak naturally and briefly. No markdown, no lists."))
+    await session.start(
+        room=ctx.room,
+        agent=Agent(instructions="Speak naturally and briefly. No markdown, no lists."),
+        room_options=room_io.RoomOptions(
+            audio_input=room_io.AudioInputOptions(noise_cancellation=noise_cancellation.BVC()),
+        )
+    )
     task = asyncio.create_task(speak_schedules(session, thread_id, graph.client))
 
     async def _stop():

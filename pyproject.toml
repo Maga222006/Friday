@@ -21,7 +21,7 @@ dependencies = [
     "python-dotenv>=1.2.3",
     "uvicorn>=0.52.4",
     "sqlmodel>=0.0.39",
-    "aegra-cli>=0.10.4",
+    "aegra-cli>=0.13.3",
     "timezonefinder>=8.3.0",
     "geopy>=2.5.0",
     "langchain-community>=0.4.2",
@@ -39,7 +39,12 @@ dependencies = [
     "pyowm>=3.5.0",
     "yfinance>=1.8.0",
     "semantic-chunkers>=0.1.1",
+    "soundfile>=0.14.0",
+    "numpy>=2.5.2",
+    "livekit-plugins-noise-cancellation>=0.3.3",
 ]
+[tool.uv]
+override-dependencies = ["openai>=3.19"]
 
 [build-system]
 requires = ["uv_build>=0.12.5,<0.13.0"]

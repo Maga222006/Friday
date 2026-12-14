@@ -103,8 +103,7 @@ def get_device_list() -> str:
         )
 
     except Exception as e:
-        print(e)
-        return "The connection to the smart home service failed. Please check your api credentials and try again."
+        return f"The connection to the smart home service failed. Please check your api credentials and try again. Error: {e}"
 
 
 def change_device_states(

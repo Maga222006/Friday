@@ -63,7 +63,7 @@ def remember(fact: str, runtime: ToolRuntime[Ctx]):
     """Remember the fact."""
     ns = (str(runtime.context.user.id), "memories")
     runtime.store.put(ns, str(uuid.uuid4()), {"fact": fact})
-    return f"Remebered: {fact}"
+    return f"Remembered: {fact}"
 
 def recall(query: str, runtime: ToolRuntime[Ctx], limit: int = 5):
     """Search memory by meaning: remembered facts about the user AND past conversations (any thread or channel)."""

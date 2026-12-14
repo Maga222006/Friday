@@ -1,9 +1,9 @@
-from deepagents.backends import CompositeBackend, StateBackend, FilesystemBackend
 from langchain.agents.middleware import ModelFallbackMiddleware
 from friday.agent.middleware import tool_errors_as_messages
 from friday.agent.prompts import RESEARCH_SYSTEM_PROMPT
 from friday.agent.subagents import async_subagent
 from friday.agent.tools import research_tools
+from friday.agent.backend import build_backend
 from deepagents import create_deep_agent
 from friday.config import cfg
 
@@ -14,13 +14,7 @@ research_graph = create_deep_agent(
         *([ModelFallbackMiddleware(*cfg.models.fallbacks)] if cfg.models.fallbacks else []),
         tool_errors_as_messages
     ],
-    backend = CompositeBackend(
-        default=StateBackend(),
-        routes={
-            "/workspace/": FilesystemBackend(root_dir="./workspace", virtual_mode=True),
-            "/skills/": FilesystemBackend(root_dir="./skills", virtual_mode=True),
-        }
-    ),
+    backend=build_backend(shell=False),
     skills=["/skills/"],
     tools=research_tools,
     name="researcher",

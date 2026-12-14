@@ -38,20 +38,25 @@ FROM base AS final
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
+    git \
     libpq5 \
     && rm -rf /var/lib/apt/lists/*
+
+COPY --from=node:22-slim /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:22-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 COPY --from=builder /app/.venv /app/.venv
 COPY aegra.json .
 COPY src/ ./src/
 
-# the agent's /workspace/ backend writes here (graph.py: root_dir="./workspace")
 RUN mkdir -p /app/workspace && chown app:app /app/workspace
 
-ENV PATH="/app/.venv/bin:$PATH"
+ENV PATH="/app/.venv/bin:$PATH" \
+    npm_config_cache=/app/home/.npm \
+    DISABLE_TELEMETRY=1
 
-# 2026 = Aegra, 8100 = bot's FastAPI. One image runs Aegra, the Telegram bot
-# and the voice worker; docker-compose.yml picks the command per service.
 EXPOSE 2026 8100
 
 USER app

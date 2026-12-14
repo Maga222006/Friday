@@ -15,9 +15,17 @@ CONFIG_PATH = Path(__file__).resolve().parents[2]/"config.yaml"
 # (kwargs for init_chat_model). The agent and ModelFallbackMiddleware accept both.
 Model = Annotated[str | BaseChatModel, BeforeValidator(lambda v: init_chat_model(**v) if isinstance(v, dict) else v)]
 
+class Speech(BaseModel):
+    base_url: str
+    model: str
+    voice: str | None = None
+    api_key: str = "none"
+
 class Voice(BaseModel):
     room_user: int | None = None
     wake_word: str = "friday"
+    stt: str | Speech = "deepgram/nova-3:multi"
+    tts: str | Speech = "cartesia/sonic-3"
 
 class Models(BaseModel):
     primary: Model

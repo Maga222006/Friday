@@ -7,9 +7,11 @@ wheels/
 .venv
 .env
 config.yaml
-
+home-default/.npm
 .DS_Store
 .idea/
-workspace/
+home/
 config.yaml.bak
 .next/
+tts-server/
+/workspace/

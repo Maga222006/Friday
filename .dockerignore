@@ -8,3 +8,6 @@
 workspace
 test.py
 friday-web
+/home
+/home-default
+/tts-server
