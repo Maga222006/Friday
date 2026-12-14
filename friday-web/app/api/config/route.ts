@@ -2,6 +2,7 @@ import { copyFile, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { checkConfig } from "@/lib/configSchema";
+import { isTrustedHost } from "@/lib/trustedHost";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,21 +10,6 @@ export const dynamic = "force-dynamic";
 /** The project's config.yaml: next to friday-web/ locally, mounted in Docker. */
 // turbopackIgnore: a runtime path, so the build mustn't trace (and bundle) the whole project
 const CONFIG_PATH = process.env.CONFIG_PATH ?? path.resolve(/* turbopackIgnore: true */ process.cwd(), "..", "config.yaml");
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-/** This machine, your home network (private IPs, *.local) or your Tailscale network. */
-function isTrustedHost(host: string): boolean {
-  if (LOCAL_HOSTS.has(host) || host.endsWith(".local") || host.endsWith(".ts.net")) return true;
-  const ip = host.match(/^(\d+)\.(\d+)\.\d+\.\d+$/);
-  if (!ip) return false;
-  const [a, b] = [Number(ip[1]), Number(ip[2])];
-  return (
-    a === 10 ||
-    (a === 192 && b === 168) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 100 && b >= 64 && b <= 127) // Tailscale
-  );
-}
 
 /**
  * The file holds model settings and MCP credentials, so only trusted addresses

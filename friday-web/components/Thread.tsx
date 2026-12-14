@@ -9,7 +9,7 @@ import {
   type FileMessagePartComponent,
   type ImageMessagePartComponent,
 } from "@assistant-ui/react";
-import { ArrowUp, Check, Copy, Paperclip, Pencil, RefreshCw, Square, X } from "lucide-react";
+import { ArrowUp, Check, Copy, Paperclip, Pencil, RefreshCw, Square, Volume2, X } from "lucide-react";
 import { VoiceButton } from "./VoiceButton";
 import { MarkdownText } from "./MarkdownText";
 import { Reasoning, ToolCall, Working } from "./Activity";
@@ -48,6 +48,24 @@ function CopyAction() {
         <Copy size={16} />
       </MessagePrimitive.If>
     </ActionBarPrimitive.Copy>
+  );
+}
+
+/** Read the reply aloud; Stop while it's loading or playing. */
+function SpeakAction() {
+  return (
+    <>
+      <MessagePrimitive.If speaking={false}>
+        <ActionBarPrimitive.Speak className={actionBtn} title="Read aloud">
+          <Volume2 size={16} />
+        </ActionBarPrimitive.Speak>
+      </MessagePrimitive.If>
+      <MessagePrimitive.If speaking>
+        <ActionBarPrimitive.StopSpeaking className={actionBtn} title="Stop reading">
+          <Square size={14} fill="currentColor" />
+        </ActionBarPrimitive.StopSpeaking>
+      </MessagePrimitive.If>
+    </>
   );
 }
 
@@ -128,6 +146,7 @@ function AssistantMessage() {
       <div className="h-8">
         <ActionBarPrimitive.Root hideWhenRunning autohide="not-last" className="mt-1 -ml-1.5 flex gap-0.5">
           <CopyAction />
+          <SpeakAction />
           <ActionBarPrimitive.Reload className={actionBtn} title="Regenerate">
             <RefreshCw size={16} />
           </ActionBarPrimitive.Reload>

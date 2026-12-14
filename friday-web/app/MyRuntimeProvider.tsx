@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AssistantRuntimeProvider, type AssistantRuntime } from "@assistant-ui/react";
 import { useLangGraphRuntime } from "@assistant-ui/react-langgraph";
+import { ttsSpeech } from "@/lib/ttsSpeech";
 import {
   checkpointFor,
   forDisplay,
@@ -78,7 +79,7 @@ export function MyRuntimeProvider({
     unstable_threadListAdapter: threadList,
     threadId,
     onThreadIdChange,
-    adapters: { voice, attachments: fileAttachments },
+    adapters: { voice, speech: ttsSpeech, attachments: fileAttachments },
 
     load: async (externalId) => {
       const state = await getThreadState(externalId);
