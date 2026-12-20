@@ -218,12 +218,10 @@ microphone permission on the first run.
 ---
 ## Roadmap
 
-- [x] Web, Telegram and voice channels on one self-hosted Aegra stack
-- [x] Long-term memory + cross-thread conversation recall (semantic chunking)
-- [x] Background subagents: `researcher_async`, `general_async`
-- [x] Schedules, code interpreter, `/workspace/` and `/skills/` folders
-- [ ] Friday writes and edits its own skills
-- [ ] Claude Code skill (headless runs, resumable sessions)
-- [ ] Room voice: "Friday" wake word, conversation mode until a long silence
-- [ ] Local speech: Whisper speech-to-text, cloned-voice text-to-speech
-- [ ] Per-thread folder access from the web UI
+- [ ] LiveKit-native UI: voice call by default, one main thread + task feed
+- [ ] Screen and camera sharing in voice mode
+- [ ] "Friday" wake word
+
+### Add-ons
+- [ ] Computer use via MCP servers (Mac Mini, MacBook over Tailscale)
+- [ ] Claude Code CLI skill for task delegation

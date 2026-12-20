@@ -20,6 +20,7 @@ x-python: &python
     SUBAGENT_WEBHOOK: http://bot:8100/subagent-done
     AEGRA_URL: http://friday:2026
     PUSH_URL: http://bot:8100/push
+    OLLAMA_HOST: http://host.docker.internal:11434
   volumes:
     - ./src:/app/src:ro
     - ./config.yaml:/app/config.yaml:ro

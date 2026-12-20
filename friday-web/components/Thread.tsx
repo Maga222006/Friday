@@ -8,12 +8,15 @@ import {
   ThreadPrimitive,
   type FileMessagePartComponent,
   type ImageMessagePartComponent,
+  getExternalStoreMessages,
+  useAuiState,
 } from "@assistant-ui/react";
+import type { LangChainMessage } from "@assistant-ui/react-langgraph";
 import { ArrowUp, Check, Copy, Paperclip, Pencil, RefreshCw, Square, Volume2, X } from "lucide-react";
 import { VoiceButton } from "./VoiceButton";
 import { MarkdownText } from "./MarkdownText";
 import { Reasoning, ToolCall, Working } from "./Activity";
-import { useBusyThread } from "@/app/MyRuntimeProvider";
+import { useBusyThread, useCallStats } from "@/app/MyRuntimeProvider";
 import { cancelRuns, requestStop } from "@/lib/chatApi";
 
 /* --------------------------------------------------------- files in chat */
@@ -66,6 +69,39 @@ function SpeakAction() {
         </ActionBarPrimitive.StopSpeaking>
       </MessagePrimitive.If>
     </>
+  );
+}
+
+const fmtTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+
+/** This reply's tokens: context of its last LLM call, output of all its calls, and speed. */
+function UsageLine() {
+  const message = useAuiState((s) => s.message);
+  const stats = useCallStats();
+  const calls = getExternalStoreMessages<LangChainMessage>(message).flatMap((m) =>
+    m.type === "ai" && m.id && stats.has(m.id) ? [stats.get(m.id)!] : [],
+  );
+  if (!calls.length) return null;
+  const sum = (f: (c: (typeof calls)[number]) => number | undefined) => calls.reduce((n, c) => n + (f(c) ?? 0), 0);
+  const out = sum((c) => c.output);
+  const ms = calls.every((c) => c.ms) ? sum((c) => c.ms) : 0;
+  // Ollama reports pure generation time; otherwise all we have is the whole call (incl. reading the prompt)
+  const ollama = calls.every((c) => c.genMs);
+  const tps = ollama ? sum((c) => c.genTokens) / (sum((c) => c.genMs) / 1000) : ms ? out / (ms / 1000) : 0;
+  const promptS = sum((c) => c.promptMs) / 1000;
+  return (
+    <span
+      className="ml-1.5 self-center text-xs text-neutral-500 tabular-nums"
+      title={[
+        `${calls.length} LLM call${calls.length > 1 ? "s" : ""}; context = input tokens of the last call`,
+        ollama ? "tok/s = generation only (Ollama)" : "tok/s = output / whole call time (includes reading the prompt)",
+        promptS ? `reading the prompt took ${promptS.toFixed(1)}s` : "",
+      ].filter(Boolean).join("\n")}
+    >
+      ctx {fmtTokens(calls.at(-1)!.input)} · out {fmtTokens(out)}
+      {tps > 0 && ` · ${tps < 10 ? tps.toFixed(1) : Math.round(tps)} tok/s`}
+      {ms > 0 && ` · ${(ms / 1000).toFixed(1)}s`}
+    </span>
   );
 }
 
@@ -150,6 +186,7 @@ function AssistantMessage() {
           <ActionBarPrimitive.Reload className={actionBtn} title="Regenerate">
             <RefreshCw size={16} />
           </ActionBarPrimitive.Reload>
+          <UsageLine />
         </ActionBarPrimitive.Root>
       </div>
     </MessagePrimitive.Root>

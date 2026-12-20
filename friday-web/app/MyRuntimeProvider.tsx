@@ -16,11 +16,17 @@ import {
 import { createAegraThreadListAdapter } from "@/lib/aegraThreadList";
 import { createLiveKitVoiceAdapter } from "@/lib/livekitVoice";
 import { fileAttachments } from "@/lib/attachments";
+import { fetchCallStats, type CallStats } from "@/lib/usage";
 
 /** The open thread's id while it has a run going on the server that this tab isn't
  *  streaming (started before a reload, in another tab…), else undefined. */
 const BusyContext = createContext<string | undefined>(undefined);
 export const useBusyThread = () => useContext(BusyContext);
+
+/** Token usage of the open thread's LLM calls, by AI message id (see lib/usage.ts). */
+const NO_STATS = new Map<string, CallStats>();
+const StatsContext = createContext<Map<string, CallStats>>(NO_STATS);
+export const useCallStats = () => useContext(StatsContext);
 
 const titleFrom = (text: string) =>
   text.replace(/\s+/g, " ").trim().slice(0, 60) || "New chat";
@@ -120,6 +126,25 @@ export function MyRuntimeProvider({
     runtimeRef.current = runtime;
   }, [runtime]);
 
+  // token usage: load with the thread and again whenever a run of ours finishes
+  const [stats, setStats] = useState(NO_STATS);
+  useEffect(() => {
+    if (!threadId) return;
+    let alive = true;
+    let wasRunning = runtime.thread.getState().isRunning;
+    const load = () => fetchCallStats(threadId).then((s) => alive && setStats(s)).catch(() => {});
+    void load();
+    const unsubscribe = runtime.thread.subscribe(() => {
+      const running = runtime.thread.getState().isRunning;
+      if (wasRunning && !running) void load();
+      wasRunning = running;
+    });
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
+  }, [threadId, runtime]);
+
   // live refresh: when someone else wrote to the open thread (a schedule, Telegram),
   // load it from scratch. The runtime's in-place reload (reloadMainThread) puts
   // messages it didn't have *before* the ones on screen, so new replies showed up
@@ -177,7 +202,9 @@ export function MyRuntimeProvider({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <BusyContext.Provider value={busy}>{children}</BusyContext.Provider>
+      <BusyContext.Provider value={busy}>
+        <StatsContext.Provider value={stats}>{children}</StatsContext.Provider>
+      </BusyContext.Provider>
     </AssistantRuntimeProvider>
   );
 }
