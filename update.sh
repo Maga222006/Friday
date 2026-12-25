@@ -9,3 +9,5 @@ git pull --ff-only origin main
 docker compose up --build -d
 
 docker compose restart https config-reload
+
+docker image prune -f
