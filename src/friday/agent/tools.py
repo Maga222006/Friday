@@ -101,6 +101,9 @@ async def push_on_telegram(text: str, runtime: ToolRuntime[Ctx]) -> str:
         return f"Telegram push failed ({r.status_code})."
     return "Sent."
 
+def sleep() -> str:
+    """End the voice call. Use only when channel=voice, when the user says goodbye or asks you to sleep."""
+    return "Going to sleep. Say a short goodbye."
 
 async def schedule(prompt: str, cron: str, runtime: ToolRuntime[Ctx] = None) -> str:
     """Do `prompt` later in this conversation, in the user's timezone.
@@ -153,5 +156,5 @@ general_tools = [tavily_search,
 tools = [
     schedule, list_schedules, cancel_schedule,
     remember, recall, forget,
-    push_on_telegram
+    push_on_telegram, sleep
 ] + general_tools

@@ -22,8 +22,6 @@ class Speech(BaseModel):
     api_key: str = "none"
 
 class Voice(BaseModel):
-    room_user: int | None = None
-    wake_word: str = "friday"
     stt: str | Speech = "deepgram/nova-3:multi"
     tts: str | Speech = "cartesia/sonic-3"
 

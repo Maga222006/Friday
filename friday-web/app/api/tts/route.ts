@@ -67,7 +67,8 @@ export async function POST(req: NextRequest) {
   const res = await fetch(`${base}/audio/speech`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${api_key}` },
-    body: JSON.stringify({ model, input: text, response_format: "mp3", ...(voice ? { voice } : {}) }),
+    // stream: false, because the server can only stream raw PCM
+    body: JSON.stringify({ model, input: text, response_format: "mp3", stream: false, ...(voice ? { voice } : {}) }),
     signal: req.signal,
   }).catch((e: Error) => e);
   if (res instanceof Error || !res.ok) {

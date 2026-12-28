@@ -28,7 +28,8 @@ async def system_prompt(request: ModelRequest, handler: Callable[[ModelRequest],
     timezone = location.timezone if location and location.timezone else "UTC"
     channel_prompt = {
         "telegram": "On scheduled runs and [Subagent done] messages nobody is waiting: send the result with push_on_telegram.",
-        "voice": "You are speaking out loud: short sentences, no markdown, no lists.",
+        "voice": "You are speaking out loud: short sentences, no markdown, no lists. "
+         "Images are frames from the user's camera or screen while they spoke, oldest first.",
         "web": "You are chatting through the web app."
     }
     prompt = (
@@ -73,6 +74,8 @@ def _media(b) -> tuple[bytes, str, str | None] | None:
 async def save_uploads(state: AgentState, runtime: Runtime[Ctx]):
     """Write media from the new human message to /uploads/ and tell the agent the paths."""
     msg = state["messages"][-1] if state["messages"] else None
+    if runtime.context.channel == "voice":
+        return None
     if not isinstance(msg, HumanMessage) or isinstance(msg.content, str):
         return None
     if any(isinstance(b, dict) and str(b.get("text", "")).startswith(SAVED_MARK) for b in msg.content):

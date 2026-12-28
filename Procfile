@@ -1,0 +1,2 @@
+stt: VLLM_METAL_BACKEND=mps $HOME/.venv-vllm-metal/bin/vllm serve Qwen/Qwen3-ASR-0.6B --port 8001 --max-model-len 4096 --kv-cache-memory-bytes 1073741824
+tts: cd tts-server && PORT=8880 TTS_BACKEND=mlx MLX_MODEL_ID=mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit MLX_CLONE_MODEL_ID=mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit ENABLE_LOCAL_VOICE_STUDIO=true VOICE_LIBRARY_DIR=voices TTS_LAZY_LOAD=false TTS_WARMUP_ON_START=true .venv/bin/python -m api.main

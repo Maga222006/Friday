@@ -3,6 +3,38 @@ import { createVoiceSession, type RealtimeVoiceAdapter } from "@assistant-ui/rea
 import { Room, RoomEvent, Track, type RemoteTrack, type TranscriptionSegment, type Participant } from "livekit-client";
 import { fetchVoiceToken, type User } from "./chatApi";
 
+// the call in progress, so the buttons can share video in it
+let call: Room | undefined;
+const listeners = new Set<() => void>();
+const changed = () => listeners.forEach((f) => f());
+
+export type Source = "camera" | "screen";
+
+/** What the user is sharing with Friday. One source at a time: she only sees one. */
+export const sharing = {
+  subscribe(f: () => void) {
+    listeners.add(f);
+    return () => void listeners.delete(f);
+  },
+  current(): Source | null {
+    const me = call?.localParticipant;
+    return me?.isScreenShareEnabled ? "screen" : me?.isCameraEnabled ? "camera" : null;
+  },
+  async toggle(source: Source) {
+    const me = call?.localParticipant;
+    if (!me) return;
+    const on = sharing.current() !== source;
+    // the new source first: browsers only open the screen picker right after a click
+    if (source === "screen") {
+      await me.setScreenShareEnabled(on);
+      if (on) await me.setCameraEnabled(false);
+    } else {
+      await me.setCameraEnabled(on);
+      if (on) await me.setScreenShareEnabled(false);
+    }
+  },
+};
+
 /**
  * Bridges assistant-ui's voice adapter to the LiveKit room your Python worker
  * joins. The worker holds the agent; this side only carries audio and
@@ -35,6 +67,16 @@ export function createLiveKitVoiceAdapter({
         const { url, token } = await fetchVoiceToken(threadId);
         const room = new Room({ adaptiveStream: true, dynacast: true });
         const audioEls: HTMLAudioElement[] = [];
+
+        // also fires when sharing is stopped from the browser's own bar
+        for (const e of [
+          RoomEvent.LocalTrackPublished,
+          RoomEvent.LocalTrackUnpublished,
+          RoomEvent.TrackMuted,
+          RoomEvent.TrackUnmuted,
+        ] as const) {
+          room.on(e, changed);
+        }
 
         room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
           if (track.kind !== Track.Kind.Audio) return;
@@ -88,6 +130,8 @@ export function createLiveKitVoiceAdapter({
           }
           audioEls.length = 0;
           void room.disconnect();
+          call = undefined;
+          changed();
           onEnded?.();
         };
 
@@ -110,6 +154,8 @@ export function createLiveKitVoiceAdapter({
           );
         }
         await room.startAudio().catch(() => {});
+        call = room;
+        changed();
 
         h.setStatus({ type: "running" });
         h.emitMode("listening");

@@ -1,26 +1,16 @@
-from livekit.agents import Agent, AgentSession, JobContext, WorkerOptions, cli, room_io
-from livekit.plugins import langchain, silero, noise_cancellation
-from langchain_core.messages import AIMessageChunk, HumanMessage
-from friday.database.security import auth_headers
-from langgraph.pregel.remote import RemoteGraph
-from friday.bridge import thread_for, _as_text
+import numpy as np
+from livekit.agents import Agent, AgentSession, AgentServer, JobContext, llm, cli, room_io
+from livekit.plugins import langchain, silero, openai, noise_cancellation
+from friday.bridge import ask_stream, thread_for, to_content
 from friday.database.db import get_user
-from friday.agent.context import Ctx
-from livekit.plugins import openai
 from dotenv import load_dotenv
 from friday.config import cfg
-import datetime
-import asyncio
-import logging
-import os
+from collections import deque
+import time
 
 load_dotenv()
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("friday.voice")
-
-AEGRA_URL = os.getenv("AEGRA_URL", "http://localhost:2026")
-CHANNEL = "voice"
+server = AgentServer()
 
 def make_stt(c):
     if isinstance(c, str):
@@ -45,93 +35,84 @@ def make_tts(c):
         **({"voice": c.voice} if c.voice else {})
     )
 
-class VoiceRemoteGraph(RemoteGraph):
+class FridayVoice(Agent):
+    def __init__(self, instructions, thread_id, user, channel):
+        super().__init__(instructions=instructions)
+        self.thread_id = thread_id
+        self.user = user
+        self.channel = channel
+        self.frames = deque(maxlen=40)
 
-    def __init__(self, *args, thread_id: str, metadata: dict, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.thread_id, self.metadata = thread_id, metadata
+    def see(self, frame, session) -> bool:
+        now = time.time()
+        if not self.frames or now - self.frames[-1][0] >= 0.5:
+            self.frames.append((now, frame))
+        return False
 
-    async def astream(self, input, *args, **kwargs):
-        said = [m for m in input.get("messages", [])[-1:] if isinstance(m, HumanMessage)]
-        if not said:
-            return
-        await self.client.threads.create(thread_id=self.thread_id, if_exists="do_nothing", metadata=self.metadata)
-        async for item in super().astream({"messages": said}, *args, **kwargs):
-            if isinstance(item, tuple) and len(item) == 2 and isinstance(item[0], dict):
-                msg, meta = item
-                if not str(msg.get("type", "")).lower().startswith("ai"):
-                    continue
-                item = (AIMessageChunk(content=msg.get("content", ""), id=msg.get("id")), meta)
-            yield item
+    def get_frames(self, start, end):
+        frames = [f for t, f in self.frames if start <= t <= end]
+        idx = np.linspace(0, len(frames) - 1, len(frames) // 11 + 2).astype(int)
+        return [frame for i, frame in enumerate(frames) if i in idx]
 
-async def speak_schedules(session: AgentSession, thread_id: str, client) -> None:
-    seen = None
-    while True:
-        await asyncio.sleep(5)
-        try:
-            msgs = ((await client.threads.get_state(thread_id)).get("values") or {}).get("messages", [])
-        except Exception:
-            continue
-        last = msgs[-1] if msgs else {}
-        asked = next((m for m in reversed(msgs) if m["type"] == "human"), {})
-        reply = _as_text(last.get("content", "")).strip()
-        if (seen and last.get("id") != seen and last.get("type") == "ai"
-                and str(asked.get("content", "")).startswith(("[Scheduled", "[Subagent done")) and reply not in ("", "-")):
-            session.say(reply, add_to_chat_ctx=False)
-        seen = last.get("id") or seen
 
-async def entrypoint(ctx: JobContext) -> None:
-    await ctx.connect()
-    room_mic = ctx.is_fake_job()
-    if room_mic:
-        async def _exit():
-            os._exit(1)
-        ctx.add_shutdown_callback(_exit)
-        user = await get_user(int(os.getenv("VOICE_USER_ID", "1")))
-        thread_id = thread_for(user.id, CHANNEL)
-    else:
-        try:
-            participant = await ctx.wait_for_participant()
-        except RuntimeError:
-            return
-        identity = participant.identity or ""
-        user = identity.startswith("user-") and await get_user(int(identity.removeprefix("user-")))
-        if not user:
-            logger.warning("unknown participant %r, not joining", identity)
-            return
-        thread_id = participant.attributes.get("thread_id") or thread_for(user.id, CHANNEL)
+    async def llm_node(self, chat_ctx: llm.ChatContext, *_) -> str:
+        msg = chat_ctx.messages()[-1]
+        text = msg.text_content
+        start = msg.metrics.get("started_speaking_at", 0)
+        end = msg.metrics.get("stopped_speaking_at", time.time())
+        frames = self.get_frames(start, end)
+        self.frames.clear()
+        async for chunk, sleep in ask_stream(
+                user=self.user,
+                channel=self.channel,
+                thread_id=self.thread_id,
+                content=to_content(text, frames) if frames else text,
+        ):
+            if sleep:
+                self.session.shutdown()
+            yield chunk
 
-    graph = VoiceRemoteGraph(
-        "friday", url=AEGRA_URL, thread_id=thread_id,
-        metadata={"user_id": user.id, "channel": CHANNEL},
-        headers=auth_headers(user.id, datetime.timedelta(hours=12))
+
+@server.rtc_session()
+async def entrypoint(ctx: JobContext):
+    channel="voice"
+    participant = await ctx.wait_for_participant()
+    user = await get_user(int(participant.identity.removeprefix("user-")))
+    thread_id = participant.attributes.get("thread_id") or thread_for(user.id, channel)
+    agent = FridayVoice(
+        instructions="Be friendly, concise and performative.",
+        user=user,
+        thread_id=thread_id,
+        channel=channel,
     )
+
     session = AgentSession(
-        vad=silero.VAD.load(min_speech_duration=0.2),
+        vad=silero.VAD.load(min_speech_duration=0.2, min_silence_duration=0.35),
         stt=make_stt(cfg.voice.stt),
+        llm=langchain.LLMAdapter(graph=None),
         tts=make_tts(cfg.voice.tts),
-        llm=langchain.LLMAdapter(
-            graph=graph,
-            config={"configurable": {"thread_id": thread_id}},
-            context=Ctx(user=user, channel=CHANNEL).model_dump(mode="json"),
-        ),
         turn_handling={"preemptive_generation": {"enabled": False}},
+        user_away_timeout=100,
+        video_sampler=agent.see
     )
-    if room_mic:
-        session.on("close", lambda ev: os._exit(1))
+
+    @session.on("user_state_changed")
+    def on_user(ev):
+        if ev.new_state == "away":
+            session.shutdown()
 
     await session.start(
         room=ctx.room,
-        agent=Agent(instructions="Speak naturally and briefly. No markdown, no lists."),
+        agent=agent,
         room_options=room_io.RoomOptions(
-            audio_input=room_io.AudioInputOptions(noise_cancellation=noise_cancellation.BVC()),
+            audio_input=room_io.AudioInputOptions(
+                noise_cancellation=noise_cancellation.BVC(),
+            ),
+            delete_room_on_close=True,
+            video_input=True
         )
     )
-    task = asyncio.create_task(speak_schedules(session, thread_id, graph.client))
-
-    async def _stop():
-        task.cancel()
-    ctx.add_shutdown_callback(_stop)
 
 if __name__ == "__main__":
-    cli.run_app(WorkerOptions(entrypoint_fnc=entrypoint))
+    cli.run_app(server)
+
